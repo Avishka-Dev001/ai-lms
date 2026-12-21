@@ -4,7 +4,7 @@
 
 |  |  |
 |---|---|
-| **Live demo** | _Add the Vercel URL here after deployment_ |
+| **Live demo** | [_Add the Vercel URL here after deployment_ ](https://avi-ai-lms.vercel.app/)|
 | **Repository** | https://github.com/Avishka-Dev001/ai-lms |
 
 **Submitted by:** Avishka Singh · SRMCEM · B.Tech Computer Science · Roll No. 2301220100058
