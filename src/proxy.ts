@@ -1,7 +1,8 @@
 import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
 
-// Everything is public except the signed-in app area. Role-based rules arrive in phase 1.
-const isProtected = createRouteMatcher(["/dashboard(.*)"]);
+// Coarse gate only: signed-out visitors are sent to sign-in. Role checks are NOT done here;
+// every page, action and route handler re-checks on the server via src/lib/auth.ts.
+const isProtected = createRouteMatcher(["/dashboard(.*)", "/onboarding(.*)", "/instructor(.*)", "/student(.*)"]);
 
 export default clerkMiddleware(async (auth, req) => {
   if (isProtected(req)) await auth.protect();

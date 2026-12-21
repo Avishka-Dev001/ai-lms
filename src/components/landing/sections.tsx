@@ -193,7 +193,7 @@ export function Faq() {
         <Accordion className="border-t border-rule">
           {FAQS.map((f) => (
             <AccordionItem key={f.q} value={f.q} className="border-b border-rule">
-              <AccordionTrigger className="py-5 text-left text-base font-medium">{f.q}</AccordionTrigger>
+              <AccordionTrigger className="py-5 text-left font-sans text-base font-medium">{f.q}</AccordionTrigger>
               <AccordionContent className="pb-5 leading-relaxed text-ink-soft">{f.a}</AccordionContent>
             </AccordionItem>
           ))}

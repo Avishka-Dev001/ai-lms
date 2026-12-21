@@ -71,7 +71,7 @@
   --radius-xl: calc(var(--radius) * 1.4);
 
   /* Type scale (display = Instrument Serif; text = Inter) */
-  --text-display: clamp(2.75rem, 7vw, 5.5rem);
+  --text-display: clamp(2.5rem, 5.6vw, 4.5rem);
   --text-display--line-height: 0.98;
   --text-display--letter-spacing: -0.02em;
   --text-h1: clamp(2.25rem, 4.5vw, 3.5rem);

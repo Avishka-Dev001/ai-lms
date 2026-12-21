@@ -12,8 +12,8 @@ function SpecimenQuestion() {
   return (
     <figure className="relative rounded-xl border border-rule bg-card shadow-[0_1px_0_var(--rule),0_24px_48px_-28px_oklch(0.3_0.03_60/0.35)]">
       <figcaption className="flex items-center justify-between border-b border-rule px-5 py-3">
-        <span className="eyebrow">Example question · 4 of 12</span>
-        <span className="rounded-full border border-rule px-2.5 py-0.5 text-xs text-ink-soft">Approved by instructor</span>
+        <span className="eyebrow">Example · 4 of 12</span>
+        <span className="whitespace-nowrap rounded-full border border-rule px-2.5 py-0.5 text-xs text-ink-soft">Approved by instructor</span>
       </figcaption>
       <div className="space-y-5 p-5 sm:p-6">
         <p className="font-display text-2xl leading-snug sm:text-[1.7rem]">
@@ -48,7 +48,7 @@ function SpecimenQuestion() {
 export function Hero() {
   return (
     <section className="border-b border-rule">
-      <div className="container-page grid items-center gap-14 py-16 sm:py-24 lg:grid-cols-[1.05fr_1fr]">
+      <div className="container-page grid items-center gap-14 py-16 sm:py-24 lg:grid-cols-[1.2fr_1fr]">
         <div>
           <p className="eyebrow">Learning management · for courses you write yourself</p>
           <h1 className="mt-5 text-display">

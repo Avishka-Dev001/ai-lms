@@ -27,6 +27,9 @@ export function Navbar() {
             </Link>
           </Show>
           <Show when="signed-in">
+            <Link href="/dashboard" className={buttonVariants({ variant: "outline", size: "lg" })}>
+              Dashboard
+            </Link>
             <UserButton />
           </Show>
           <MobileNav />
