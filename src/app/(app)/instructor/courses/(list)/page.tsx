@@ -49,7 +49,7 @@ export default async function CoursesPage() {
             const words = c.materials.reduce((n, m) => n + (m.wordCount ?? 0), 0);
             return (
               <li key={c.id}>
-                <Link href={`/instructor/courses/${c.id}`} className="group flex h-full flex-col rounded-xl border border-rule bg-card p-5 outline-none transition-colors hover:border-ink/40 focus-visible:ring-3 focus-visible:ring-ring/50 sm:p-6">
+                <Link href={`/instructor/courses/${c.id}`} className="group lift flex h-full flex-col rounded-xl border border-rule bg-card p-5 outline-none transition-colors hover:border-ink/40 focus-visible:ring-3 focus-visible:ring-ring/50 sm:p-6">
                   <div className="flex items-center gap-2">
                     <Badge variant="secondary">{c.status === "DRAFT" ? "Draft" : "Published"}</Badge>
                     <span className="eyebrow">{c.category} · {LEVEL_LABEL[c.level]}</span>

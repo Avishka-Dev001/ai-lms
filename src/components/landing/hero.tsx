@@ -1,3 +1,4 @@
+import { DitherCanvas } from "@/components/dither/dither-canvas";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
@@ -50,7 +51,7 @@ export function Hero() {
     <section className="border-b border-rule">
       <div className="container-page grid items-center gap-14 py-16 sm:py-24 lg:grid-cols-[1.2fr_1fr]">
         <div>
-          <p className="eyebrow">Learning management · for courses you write yourself</p>
+          <p className="eyebrow print-label">Learning management · for courses you write yourself</p>
           <h1 className="mt-5 text-display">
             Your notes go in.
             <br />
@@ -85,7 +86,10 @@ export function Hero() {
             ))}
           </dl>
         </div>
-        <SpecimenQuestion />
+        <div className="space-y-5">
+          <DitherCanvas variant="flow" accent="vermilion" aspect="16 / 7" className="rounded-xl border border-rule bg-paper-deep" />
+          <SpecimenQuestion />
+        </div>
       </div>
     </section>
   );

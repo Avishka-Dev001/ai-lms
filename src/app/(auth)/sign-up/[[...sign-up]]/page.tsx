@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
+import { AuthShell } from "@/components/auth/auth-shell";
 import { SignUp } from "@clerk/nextjs";
 
 export const metadata: Metadata = { title: "Create an account" };
 
 export default function SignUpPage() {
   return (
-    <div className="container-page flex justify-center py-16">
+    <AuthShell line="Your notes go in. Quizzes with citations come out.">
       <SignUp />
-    </div>
+    </AuthShell>
   );
 }

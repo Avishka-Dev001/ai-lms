@@ -1,3 +1,4 @@
+import { DitherBand } from "@/components/dither/dither";
 import Link from "next/link";
 import { ArrowRight, Check } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
@@ -87,7 +88,8 @@ const GUARDRAILS = [
 
 export function Guardrails() {
   return (
-    <section id="guardrails" className="border-b border-rule bg-paper-deep py-20 sm:py-28">
+    <section id="guardrails" className="relative border-b border-rule bg-paper-deep py-20 sm:py-28">
+      <DitherBand tone="moss" className="absolute inset-x-0 top-0" />
       <div className="container-page">
         <SectionHead
           eyebrow="AI guardrails"
@@ -134,7 +136,8 @@ const ROLES = [
 
 export function Roles() {
   return (
-    <section id="roles" className="border-b border-rule py-20 sm:py-28">
+    <section id="roles" className="relative border-b border-rule py-20 sm:py-28">
+      <DitherBand flip tone="vermilion" className="absolute inset-x-0 top-0" />
       <div className="container-page">
         <SectionHead eyebrow="Two roles" title="One platform, built around who is using it." />
         <div className="mt-14 grid gap-6 md:grid-cols-2">
@@ -187,7 +190,8 @@ const FAQS = [
 
 export function Faq() {
   return (
-    <section id="faq" className="border-b border-rule py-20 sm:py-28">
+    <section id="faq" className="relative border-b border-rule py-20 sm:py-28">
+      <DitherBand className="absolute inset-x-0 top-0" />
       <div className="container-page grid gap-12 lg:grid-cols-[1fr_1.6fr]">
         <SectionHead eyebrow="FAQ" title="Questions people ask before trusting a quiz to an AI." />
         <Accordion className="border-t border-rule">

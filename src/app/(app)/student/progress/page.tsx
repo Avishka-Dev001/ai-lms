@@ -1,3 +1,4 @@
+import { DitherProgress } from "@/components/dither/dither";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { EmptyState } from "@/components/app/empty-state";
@@ -23,7 +24,7 @@ export default async function Progress() {
       </dl>
       {p.courses.length === 0 ? (
         <>
-          <EmptyState eyebrow="Nothing to track yet" title="Progress starts with a course." body="Once you enrol and take a quiz, each course shows its quizzes here with your best and latest scores." steps={[{ title: "Enrol", body: "Pick a published course." }, { title: "Take a quiz", body: "Timed, shuffled, graded by the server." }, { title: "Review", body: "See every answer explained." }]} />
+          <EmptyState art="chart" eyebrow="Nothing to track yet" title="Progress starts with a course." body="Once you enrol and take a quiz, each course shows its quizzes here with your best and latest scores." steps={[{ title: "Enrol", body: "Pick a published course." }, { title: "Take a quiz", body: "Timed, shuffled, graded by the server." }, { title: "Review", body: "See every answer explained." }]} />
           <Link href="/student/courses" className={buttonVariants({ size: "lg", className: "mt-6 h-10 px-5 text-sm" })}>Browse the catalogue</Link>
         </>
       ) : (
@@ -32,6 +33,7 @@ export default async function Progress() {
             <section key={c.id} aria-labelledby={`c-${c.id}`}>
               <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                 <h2 id={`c-${c.id}`} className="text-h3"><Link href={`/student/courses/${c.id}`} className="hover:underline">{c.title}</Link></h2>
+                <DitherProgress className="my-2 max-w-xs" tone="moss" value={c.total ? (c.completed / c.total) * 100 : 0} label={`${c.completed} of ${c.total} quizzes taken`} />
                 <p className="text-sm text-ink-soft">{c.completed}/{c.total} quizzes taken · {c.passed} passed{c.average !== null && ` · average best ${c.average}%`}</p>
               </div>
               {c.quizzes.length === 0 ? <p className="rounded-xl border border-dashed border-ink-soft/40 bg-card p-5 text-sm text-ink-soft">No quizzes published in this course yet.</p> : (

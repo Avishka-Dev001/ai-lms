@@ -1,4 +1,5 @@
 import "server-only";
+import { finalizeOverdueFor } from "@/lib/attempts";
 import { db } from "@/lib/db";
 
 /** Only finished attempts count; in-progress ones never do. */
@@ -17,6 +18,7 @@ function stats(rows: Row[], pass: number) {
 }
 
 export async function quizResults(quizId: string) {
+  await finalizeOverdueFor({ quizId });
   const [quiz, rows, answers] = await Promise.all([
     db.quiz.findUniqueOrThrow({ where: { id: quizId }, select: { passPercentage: true } }),
     db.attempt.findMany({ where: { quizId, ...FINISHED }, select: { quizId: true, userId: true, score: true, totalQuestions: true } }),
@@ -36,6 +38,7 @@ export async function quizResults(quizId: string) {
 }
 
 export async function courseActivity(courseId: string) {
+  await finalizeOverdueFor({ quiz: { courseId } });
   const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
   const [enrolled, quizzes, rows, recent] = await Promise.all([
     db.enrollment.count({ where: { courseId } }),

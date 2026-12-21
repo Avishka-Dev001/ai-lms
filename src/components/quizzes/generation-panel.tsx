@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Check, LoaderCircle } from "lucide-react";
 import { PHASES } from "@/lib/ai/config";
+import { DitherProgress } from "@/components/dither/dither";
 import { cn } from "@/lib/utils";
 
 type Status = { status: "RUNNING" | "SUCCEEDED" | "REJECTED" | "FAILED"; phase: string | null };
@@ -45,6 +46,7 @@ export function GenerationPanel({ runId, initialPhase, requested }: { runId: str
     <section aria-live="polite" className="mb-8 rounded-xl border border-rule bg-card p-5 sm:p-7">
       <p className="eyebrow text-vermilion">Generating {requested} {requested === 1 ? "question" : "questions"}</p>
       <h2 className="mt-2 text-h3">Writing and checking questions…</h2>
+      <DitherProgress className="mt-5" value={((current + 0.5) / PHASES.length) * 100} indeterminate label="Generation progress" />
       <ol className="mt-5 grid gap-3 sm:grid-cols-4">
         {PHASES.map((p, i) => {
           const done = i < current;

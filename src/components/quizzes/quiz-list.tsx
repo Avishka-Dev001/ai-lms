@@ -1,3 +1,4 @@
+import { DitherArt } from "@/components/dither/dither";
 import Link from "next/link";
 import { LoaderCircle, Plus } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -20,7 +21,8 @@ export function QuizList({ courseId, quizzes, readyCount }: { courseId: string; 
 
   if (quizzes.length === 0) {
     return (
-      <section className="rounded-xl border border-dashed border-ink-soft/40 bg-card p-6 sm:p-9">
+      <section className="fade-up rounded-xl border border-dashed border-ink-soft/40 bg-card p-6 sm:p-9">
+        <DitherArt variant="quiz" className="mb-4 h-14 w-[4.5rem]" />
         <p className="eyebrow text-vermilion">Quizzes</p>
         <h2 className="mt-3 text-h2">No quizzes yet.</h2>
         <p className="mt-3 max-w-xl leading-relaxed text-ink-soft">

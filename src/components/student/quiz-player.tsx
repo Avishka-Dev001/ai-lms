@@ -112,7 +112,7 @@ export function QuizPlayer({ courseId, quizId, attemptId, title, expiresAt, serv
               {save === "saving" && <><LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" aria-hidden />Saving…</>}
               {save === "offline" && <><CloudOff className="size-4 text-vermilion" aria-hidden />Offline, retrying</>}
             </span>
-            <div className={cn("rounded-lg border px-3 py-1.5 text-center", urgent ? "border-vermilion bg-vermilion/10 text-vermilion" : warn ? "border-vermilion/50 text-vermilion" : "border-rule")}>
+            <div className={cn("rounded-lg border px-3 py-1.5 text-center", urgent ? "timer-pulse border-vermilion bg-vermilion/10 text-vermilion" : warn ? "border-vermilion/50 text-vermilion" : "border-rule")}>
               <p className="eyebrow !text-[10px]">Time left</p>
               <p className="font-mono text-xl font-medium tabular-nums leading-tight" aria-hidden>{fmt(remaining)}</p>
               <span className="sr-only">{Math.ceil(remaining / 60)} minutes left</span>

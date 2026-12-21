@@ -8,6 +8,7 @@ import { useCallback, useRef, useState } from "react";
 const CONCURRENCY = 3;
 import { processMaterial } from "@/app/(app)/instructor/courses/actions";
 import { FILE_TYPES, MAX_FILE_BYTES, blobPrefix, extOf, formatBytes } from "@/lib/materials/limits";
+import { DitherProgress } from "@/components/dither/dither";
 import { cn } from "@/lib/utils";
 
 type Item = { key: string; name: string; size: number; phase: "uploading" | "processing" | "error"; progress: number; error?: string };
@@ -135,9 +136,7 @@ export function MaterialUploader({ courseId, remaining }: { courseId: string; re
               {i.phase === "error" ? (
                 <p role="alert" className="mt-1 text-destructive">{i.error}</p>
               ) : (
-                <div className="mt-2 h-1 overflow-hidden rounded-full bg-rule" role="progressbar" aria-valuenow={i.progress} aria-valuemin={0} aria-valuemax={100} aria-label={`Upload progress for ${i.name}`}>
-                  <div className={cn("h-full bg-vermilion transition-[width]", i.phase === "processing" && "animate-pulse motion-reduce:animate-none")} style={{ width: `${i.progress}%` }} />
-                </div>
+                <DitherProgress className="mt-2" value={i.progress} indeterminate={i.phase === "processing"} label={`Upload progress for ${i.name}`} />
               )}
             </li>
           ))}

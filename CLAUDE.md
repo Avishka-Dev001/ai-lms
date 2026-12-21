@@ -10,10 +10,10 @@ Deliverables: GitHub repo, live Vercel deployment, README with screenshots + arc
 - **Security**: files and keys private; quiz submissions validated server-side.
 
 ## Stack (latest stable only)
-Next.js 16 App Router · TypeScript (strict) · Tailwind CSS v4 · shadcn/ui (base-nova, Base UI primitives) · Prisma 7 + PostgreSQL (Neon) via `@prisma/adapter-pg` · Clerk (Core 3) · Vercel Blob (private) · Google Gemini (`@google/genai`) · Zod 4 · Vercel.
+Next.js 16 App Router · TypeScript (strict) · Tailwind CSS v4 · shadcn/ui (base-nova, Base UI primitives) · Prisma 7 + PostgreSQL (Supabase, Mumbai) via `@prisma/adapter-pg` · Clerk (Core 3) · Vercel Blob (private) · Google Gemini (`@google/genai`) · Zod 4 · Vercel.
 
 ## Phase plan
-0 Foundation ✅ → 1 Auth, roles, onboarding ✅ → 2 Courses + material upload ✅ → 3 AI quiz generation + guardrails ✅ → 4 Publishing + student catalogue + enrolment ✅ → 5 Quiz attempts + results ✅ → 6 Polish, deploy, README.
+0 Foundation ✅ → 1 Auth, roles, onboarding ✅ → 2 Courses + material upload ✅ → 3 AI quiz generation + guardrails ✅ → 4 Publishing + student catalogue + enrolment ✅ → 5 Quiz attempts + results ✅ → 6 Polish, deploy, README (code ✅, deploy/README pending).
 Stay inside the current phase's scope.
 
 ## Speed rules (every phase, top priority)
@@ -90,7 +90,8 @@ Stay inside the current phase's scope.
 - Quiz integrity: never send `isCorrect` to the client during an attempt; server owns `expiresAt`, shuffling (`Attempt.layout`) and scoring.
 - AI: document text is untrusted data; require structured JSON (Zod-validated) and a verbatim `sourceExcerpt` that must be found in the material; generated questions start `PENDING`.
 
-- **Neon/pg**: connection strings use `?sslmode=verify-full` only. `channel_binding=require` makes `pg` hang on the pooler. `src/lib/db.ts` recycles idle sockets, fails fast (7s) and retries transient connection errors up to 5 times (~35 s worst case, covers Neon cold starts and stalled connects; warm requests never hit a retry) via a Prisma `$allOperations` extension.
+- **Database (Supabase)**: `DATABASE_URL` = transaction pooler (port 6543, runtime), `DIRECT_URL` = session pooler (port 5432, `prisma migrate deploy` only). `src/lib/db.ts` uses a small `pg` pool (max 5), TLS verified against the Supabase CA embedded in `src/lib/supabase-ca.ts`, no custom retries (the old Neon workarounds were removed). Typical connect ~0.5 s, query ~50 ms from India. Migrations are applied from a local shell: `npx prisma migrate deploy`.
+- **Phase 6**: design system = 1-bit Bayer dither (`src/components/dither`, `.print-label`, motion utilities in `globals.css`); Clerk themed via `src/lib/clerk-appearance.ts`; brand assets via Next file conventions (`icon.svg`, `favicon.ico`, `apple-icon.png`, `manifest.ts`, OG/Twitter images). Deploy: `vercel.json` region `bom1`, long routes `maxDuration = 60` (Hobby-safe), security headers in `next.config.ts`. Phase 6 code done; live smoke test, demo data, screenshots and README follow the deployment.
 - Don't add a root `loading.tsx`: a Suspense boundary above the layouts makes redirects/403s stream late (status 200). Put `loading.tsx` inside route segments below the auth-checking layout.
 - Browser verification: no Playwright MCP here; use `playwright-core` with `channel: "msedge"` from the scratchpad, sign in test users with Clerk Backend API sign-in tokens (`/v1/sign_in_tokens` → `/sign-in?__clerk_ticket=`), use `waitUntil: "domcontentloaded"` (Clerk polling prevents `networkidle`). Python file edits: always `encoding="utf-8"`.
 

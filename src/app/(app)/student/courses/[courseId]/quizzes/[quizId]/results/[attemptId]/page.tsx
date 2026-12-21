@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { DitherRing } from "@/components/dither/dither";
 import { notFound } from "next/navigation";
 import { CircleCheck, CircleX, Minus } from "lucide-react";
 import { StartQuizButton } from "@/components/student/start-quiz-button";
@@ -23,10 +24,12 @@ export default async function ResultPage({ params }: PageProps<"/student/courses
       <header className="mb-10 max-w-3xl">
         <Link href={`/student/courses/${courseId}/quizzes/${quizId}`} className="text-sm text-ink-soft hover:text-ink">← {r.attempt.quiz.title}</Link>
         <p className="eyebrow mt-4">{r.attempt.status === "EXPIRED" ? "Timed out · result" : "Result"}</p>
-        <div className="mt-3 flex flex-wrap items-end gap-x-6 gap-y-2">
+        <div className="mt-3 flex flex-wrap items-center gap-x-8 gap-y-4">
+          <DitherRing value={r.pct} tone={r.passed ? "moss" : "vermilion"}>
+            <span className="rounded-sm bg-paper px-1.5 py-0.5 font-display text-3xl leading-none tabular-nums">{r.pct}%</span>
+          </DitherRing>
           <h1 className="font-display text-display leading-none tabular-nums">{r.score}<span className="text-ink-soft">/{r.total}</span></h1>
-          <p className="pb-1 font-display text-h2 tabular-nums">{r.pct}%</p>
-          <Badge variant="secondary" className={cn("mb-2", r.passed ? "text-moss" : "text-vermilion")}>{r.passed ? "Passed" : "Not passed"}</Badge>
+          <Badge variant="secondary" className={cn(r.passed ? "text-moss" : "text-vermilion")}>{r.passed ? "Passed" : "Not passed"}</Badge>
         </div>
         <p className="mt-3 text-sm text-ink-soft">Pass mark {r.attempt.quiz.passPercentage}%. {r.attempt.status === "EXPIRED" ? "Time ran out, so this was graded from the answers saved before the deadline. " : ""}{unanswered > 0 && `${unanswered} unanswered.`}</p>
         {r.attempt.quiz.status === "PUBLISHED" && <div className="mt-6"><StartQuizButton courseId={courseId} quizId={quizId} label="Retake quiz" variant="outline" /></div>}

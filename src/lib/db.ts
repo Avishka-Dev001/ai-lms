@@ -2,46 +2,25 @@ import "server-only";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@/generated/prisma/client";
 import { serverEnv } from "@/lib/env";
+import { SUPABASE_CA } from "@/lib/supabase-ca";
 
-// Retry rules. A retry is only safe when the statement cannot have run twice:
-// - read operations are idempotent, so any transient connection error may be retried;
-// - everything else (create/update/delete/upsert/raw/...) is retried ONLY for errors raised while
-//   the connection was still being established, i.e. before the statement was sent. A reset or
-//   timeout mid-query may have committed already, so it is surfaced instead of replayed.
-const TRANSIENT = /timeout|ECONNRESET|ETIMEDOUT|ConnectionClosed|Connection terminated|P1001|P1017/i;
-const NEVER_SENT = /timeout exceeded when trying to connect|Connection terminated due to connection timeout|P1001/i;
-const READ_OPS = new Set(["findUnique", "findUniqueOrThrow", "findFirst", "findFirstOrThrow", "findMany", "count", "aggregate", "groupBy"]);
-// Neon scale-to-zero wakes in ~10-25 s, and a fresh connection occasionally stalls outright (a good connect takes ~3.5 s from here).
-// A 7 s connect timeout abandons a stalled attempt early and each timed-out attempt nudges the compute awake, so up to 5 attempts
-// (~35 s worst case) ride out a cold start. Warm requests never reach a retry, so normal latency is unchanged; only failures wait longer.
-const MAX_ATTEMPTS = 5;
-
+/**
+ * Supabase (Mumbai) through the transaction pooler (port 6543, Supavisor):
+ * - node-postgres sends unnamed statements, so it works with transaction-mode pooling (no prepared-statement setup needed);
+ * - TLS is verified against the Supabase CA; local Postgres without TLS is still accepted for development;
+ * - a small pool per instance, because the pooler multiplexes many client connections onto few database ones.
+ */
 function createClient() {
+  const connectionString = serverEnv().DATABASE_URL;
+  const local = /@(localhost|127\.0\.0\.1)[:/]/.test(connectionString);
   const adapter = new PrismaPg({
-    connectionString: serverEnv().DATABASE_URL,
-    // Neon's pooler and scale-to-zero compute can drop idle sockets or be slow to accept
-    // a new one: recycle idle connections early, fail fast, and retry (below).
-    idleTimeoutMillis: 10_000,
-    connectionTimeoutMillis: 7_000,
-    keepAlive: true,
+    connectionString,
+    ssl: local ? false : { ca: SUPABASE_CA, rejectUnauthorized: true },
     max: 5,
+    idleTimeoutMillis: 30_000,
+    connectionTimeoutMillis: 10_000,
   });
-  // maxWait: the default 2 s to start an interactive transaction is shorter than a fresh Neon connection (~3.5 s), which made autosave fail intermittently.
-  return new PrismaClient({ adapter, transactionOptions: { maxWait: 15_000, timeout: 20_000 } }).$extends({
-    query: {
-      async $allOperations({ operation, args, query }) {
-        for (let attempt = 1; ; attempt++) {
-          try {
-            return await query(args);
-          } catch (error) {
-            const text = error instanceof Error ? `${error.name} ${error.message} ${(error as { code?: string }).code ?? ""}` : "";
-            const retryable = READ_OPS.has(operation) ? TRANSIENT.test(text) : NEVER_SENT.test(text);
-            if (attempt >= MAX_ATTEMPTS || !retryable) throw error;
-          }
-        }
-      },
-    },
-  });
+  return new PrismaClient({ adapter, transactionOptions: { maxWait: 5_000, timeout: 15_000 } });
 }
 
 const globalForPrisma = globalThis as unknown as { prisma?: ReturnType<typeof createClient> };

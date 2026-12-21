@@ -1,3 +1,4 @@
+import { DitherArt } from "@/components/dither/dither";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { after } from "next/server";
@@ -146,6 +147,7 @@ export default async function CourseWorkspace({ params, searchParams }: { params
           </dl>
           {activity.quizzes.length === 0 ? (
             <div className="rounded-xl border border-dashed border-ink-soft/40 bg-card p-6 sm:p-9">
+              <DitherArt variant="chart" className="mb-3 h-12 w-16" />
               <h2 className="text-h3">No quizzes yet.</h2>
               <p className="mt-2 max-w-xl leading-relaxed text-ink-soft">Results appear here once students start taking the quizzes you publish.</p>
             </div>

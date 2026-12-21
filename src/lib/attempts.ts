@@ -1,7 +1,7 @@
 import "server-only";
 import { randomInt, randomUUID } from "node:crypto";
 import { db } from "@/lib/db";
-import { buildLayout, onTime, passed, percent, validateAnswers, type Layout } from "@/lib/attempt-rules";
+import { buildLayout, GRACE_MS, onTime, passed, percent, validateAnswers, type Layout } from "@/lib/attempt-rules";
 
 /**
  * Attempt lifecycle (all server-side, every function takes the student's id and scopes by it):
@@ -107,8 +107,14 @@ export async function finalizeAttempt(userId: string, attemptId: string, clientA
 
 /** Attempts whose deadline + grace has passed are closed lazily on the next visit (no cron needed). */
 export async function finalizeOverdue(userId: string, quizId?: string) {
-  const overdue = await db.attempt.findMany({ where: { userId, status: "IN_PROGRESS", ...(quizId && { quizId }), expiresAt: { lt: new Date(Date.now() - 15_000) } }, select: { id: true }, take: 10 });
+  const overdue = await db.attempt.findMany({ where: { userId, status: "IN_PROGRESS", ...(quizId && { quizId }), expiresAt: { lt: new Date(Date.now() - GRACE_MS) } }, select: { id: true }, take: 10 });
   for (const a of overdue) await finalizeAttempt(userId, a.id);
+}
+
+/** Same lazy close for instructor views: any student's overdue attempt in this quiz/course is finalised before statistics are read (bounded per read, no cron). */
+export async function finalizeOverdueFor(where: { quizId: string } | { quiz: { courseId: string } }) {
+  const overdue = await db.attempt.findMany({ where: { ...where, status: "IN_PROGRESS", expiresAt: { lt: new Date(Date.now() - GRACE_MS) } }, select: { id: true, userId: true }, take: 25 });
+  for (const a of overdue) await finalizeAttempt(a.userId, a.id);
 }
 
 /** Player data: question text and option text in the attempt's stored order. NEVER isCorrect, explanation or source quote. */
