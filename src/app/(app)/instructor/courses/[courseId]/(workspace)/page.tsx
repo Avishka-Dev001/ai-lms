@@ -9,6 +9,7 @@ import { QuizList, type QuizRow } from "@/components/quizzes/quiz-list";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { PublishPanel } from "@/components/publishing/publish-panel";
+import { courseActivity } from "@/lib/results";
 import { courseChecklist } from "@/lib/publishing";
 import { requireOwnedCourse } from "@/lib/access";
 import { requireRole } from "@/lib/auth";
@@ -27,6 +28,7 @@ const TABS = [
   { id: "overview", label: "Overview" },
   { id: "materials", label: "Materials" },
   { id: "quizzes", label: "Quizzes" },
+  { id: "results", label: "Results" },
 ] as const;
 const dateFmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric" });
 
@@ -52,6 +54,7 @@ export default async function CourseWorkspace({ params, searchParams }: { params
   const words = ready.reduce((n, m) => n + (m.wordCount ?? 0), 0);
   const base = `/instructor/courses/${course.id}`;
 
+  const activity = tab === "results" ? await courseActivity(course.id) : null;
   let quizRows: QuizRow[] = [];
   if (tab === "quizzes") {
     const [quizzes, counts, running] = await Promise.all([
@@ -134,6 +137,38 @@ export default async function CourseWorkspace({ params, searchParams }: { params
       )}
 
       {tab === "quizzes" && <QuizList courseId={course.id} quizzes={quizRows} readyCount={ready.length} />}
+      {activity && (
+        <section className="space-y-8">
+          <dl className="grid grid-cols-2 gap-4 lg:grid-cols-3">
+            <Stat label="Students enrolled" value={activity.enrolled} />
+            <Stat label="Attempts, last 7 days" value={activity.attemptsLast7Days} />
+            <Stat label="Quizzes" value={activity.quizzes.length} />
+          </dl>
+          {activity.quizzes.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-ink-soft/40 bg-card p-6 sm:p-9">
+              <h2 className="text-h3">No quizzes yet.</h2>
+              <p className="mt-2 max-w-xl leading-relaxed text-ink-soft">Results appear here once students start taking the quizzes you publish.</p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto rounded-xl border border-rule bg-card">
+              <table className="w-full min-w-[34rem] text-left text-sm">
+                <thead className="border-b border-rule text-xs text-ink-soft">
+                  <tr><th className="p-3 font-medium sm:p-4">Quiz</th><th className="p-3 font-medium">Attempts</th><th className="p-3 font-medium">Students</th><th className="p-3 font-medium">Average</th><th className="p-3 font-medium">Pass rate</th></tr>
+                </thead>
+                <tbody className="divide-y divide-rule">
+                  {activity.quizzes.map((q) => (
+                    <tr key={q.id}>
+                      <td className="p-3 sm:p-4"><Link href={`${base}/quizzes/${q.id}/results`} className="font-medium hover:underline">{q.title}</Link><span className="ml-2 text-xs text-ink-soft">{q.status === "PUBLISHED" ? "Published" : "Draft"}</span></td>
+                      <td className="p-3">{q.attempts}</td><td className="p-3">{q.students}</td>
+                      <td className="p-3">{q.averagePct === null ? "—" : `${q.averagePct}%`}</td><td className="p-3">{q.passRatePct === null ? "—" : `${q.passRatePct}%`}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
       <AutoRefresh active={processing || quizRows.some((q) => q.running)} />
     </>
   );

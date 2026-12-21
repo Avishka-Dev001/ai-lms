@@ -9,6 +9,7 @@ import { RunSummary, type RunView } from "@/components/quizzes/run-summary";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PublishPanel } from "@/components/publishing/publish-panel";
+import { DuplicateQuiz } from "@/components/quizzes/duplicate-quiz";
 import { QuizSettings } from "@/components/quizzes/quiz-settings";
 import { quizChecklist } from "@/lib/publishing";
 import { requireOwnedQuiz } from "@/lib/access";
@@ -70,6 +71,7 @@ export default async function QuizBoard({ params, searchParams }: PageProps<"/in
           <span className="eyebrow">{materials.length} {materials.length === 1 ? "file" : "files"}</span>
         </div>
         <h1 className="mt-3 text-h1">{quiz.title}</h1>
+        <Link href={`${base}/quizzes/${quizId}/results`} className="mt-2 inline-block text-sm font-medium hover:underline">View results →</Link>
         <p className="mt-3 text-sm leading-relaxed text-ink-soft">From {materials.map((m) => m.material.title).join(", ") || "material that was deleted"}. Only approved questions are ever shown to students.</p>
       </header>
 
@@ -80,6 +82,7 @@ export default async function QuizBoard({ params, searchParams }: PageProps<"/in
         items={quizChecklist({ approved: totals.approved, durationMinutes: quiz.durationMinutes })}
         locked={locked ? (published ? "Questions and settings are locked while the quiz is live, so no student can be scored against a changed question. Unpublish to edit." : "Students have attempted this quiz, so its questions and settings stay locked to keep their scores valid.") : undefined}
       />
+      {locked && <DuplicateQuiz quizId={quizId} />}
       <QuizSettings quizId={quizId} durationMinutes={quiz.durationMinutes} passPercentage={quiz.passPercentage} locked={locked} />
 
       {active && <GenerationPanel key={active.id} runId={active.id} initialPhase={active.phase} requested={active.requestedCount} />}

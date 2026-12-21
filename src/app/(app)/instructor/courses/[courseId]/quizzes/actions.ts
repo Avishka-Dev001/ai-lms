@@ -1,5 +1,6 @@
 "use server";
 
+import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { findOwnedCourse, findOwnedQuestion, findOwnedQuiz, isQuizEditable } from "@/lib/access";
@@ -153,4 +154,27 @@ export async function setQuizPublished(quizId: string, publish: boolean): Promis
   revalidatePath("/instructor", "layout");
   revalidatePath("/student", "layout");
   return { ok: true };
+}
+
+/** Copies a quiz (settings, material links, every question and option) into a new DRAFT, so a locked quiz can be changed without touching existing attempts. */
+export async function duplicateQuiz(quizId: string): Promise<Result<{ quizId: string }>> {
+  const who = await authorize("INSTRUCTOR");
+  if (!who.ok) return { ok: false, error: who.message };
+  if (!idSchema.safeParse(quizId).success) return { ok: false, error: "That input was not valid." };
+  const quiz = await findOwnedQuiz(who.user, quizId);
+  if (!quiz) return { ok: false, error: "That quiz no longer exists." };
+  const [links, questions] = await Promise.all([
+    db.quizMaterial.findMany({ where: { quizId: quiz.id }, select: { materialId: true } }),
+    db.question.findMany({ where: { quizId: quiz.id }, orderBy: { position: "asc" }, include: { options: { orderBy: { position: "asc" } } } }),
+  ]);
+  const newId = randomUUID();
+  const qIds = questions.map(() => randomUUID());
+  await db.$transaction(async (tx) => {
+    await tx.quiz.create({ data: { id: newId, courseId: quiz.courseId, title: `${quiz.title} (copy)`.slice(0, 100), description: quiz.description, durationMinutes: quiz.durationMinutes, passPercentage: quiz.passPercentage, questionsPerAttempt: quiz.questionsPerAttempt } });
+    await tx.quizMaterial.createMany({ data: links.map((l) => ({ quizId: newId, materialId: l.materialId })) });
+    await tx.question.createMany({ data: questions.map((q, i) => ({ id: qIds[i], quizId: newId, prompt: q.prompt, explanation: q.explanation, sourceExcerpt: q.sourceExcerpt, difficulty: q.difficulty, status: q.status, position: q.position, origin: q.origin, editedAt: q.editedAt })) });
+    await tx.option.createMany({ data: questions.flatMap((q, i) => q.options.map((o) => ({ id: randomUUID(), questionId: qIds[i], text: o.text, isCorrect: o.isCorrect, position: o.position }))) });
+  }, { timeout: 20_000 });
+  revalidatePath(`/instructor/courses/${quiz.courseId}`);
+  return { ok: true, quizId: newId };
 }

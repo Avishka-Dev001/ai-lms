@@ -2,29 +2,20 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
 import { CourseCardView } from "@/components/student/course-card";
+import { studentProgress } from "@/lib/attempts";
 import { listMyCourses } from "@/lib/catalogue";
 import { EmptyState } from "@/components/app/empty-state";
 import { PageHeader } from "@/components/app/page-header";
 import { StatCard } from "@/components/app/stat-card";
 import { requireRole } from "@/lib/auth";
-import { db } from "@/lib/db";
 
 export const metadata: Metadata = { title: "Student overview" };
 
 export default async function StudentOverview() {
   const user = await requireRole("STUDENT");
-  const [mine, attempts] = await Promise.all([
-    listMyCourses(user.id),
-    db.attempt.findMany({
-      where: { userId: user.id, status: "SUBMITTED" },
-      select: { score: true, totalQuestions: true },
-    }),
-  ]);
+  const [mine, progress] = await Promise.all([listMyCourses(user.id), studentProgress(user.id)]);
   const enrolled = mine.length;
-  const scored = attempts.filter((a) => a.score !== null && a.totalQuestions > 0);
-  const average = scored.length
-    ? Math.round((scored.reduce((sum, a) => sum + (a.score ?? 0) / a.totalQuestions, 0) / scored.length) * 100)
-    : null;
+  const average = progress.average;
   const firstName = user.name?.split(" ")[0];
 
   return (
@@ -36,11 +27,11 @@ export default async function StudentOverview() {
       />
       <dl className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <StatCard label="Enrolled courses" value={enrolled} hint="Courses you’ve joined from the catalogue." />
-        <StatCard label="Quizzes completed" value={attempts.length} hint="Submitted attempts across all courses." />
+        <StatCard label="Quizzes completed" value={progress.completedQuizzes} hint="Different quizzes you’ve finished." />
         <StatCard
           label="Average score"
           value={average === null ? "—" : `${average}%`}
-          hint={average === null ? "Appears after your first completed quiz." : "Mean percentage over completed quizzes."}
+          hint={average === null ? "Appears after your first completed quiz." : "Mean percentage over all attempts."}
         />
       </dl>
       {enrolled === 0 ? (

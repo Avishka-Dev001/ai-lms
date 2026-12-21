@@ -7,6 +7,8 @@ import { StudentQuizzes } from "@/components/student/quiz-rows";
 import { Badge } from "@/components/ui/badge";
 import { requireRole } from "@/lib/auth";
 import { getStudentCourse, instructorName, listStudentMaterials, listStudentQuizzes } from "@/lib/catalogue";
+import { percent } from "@/lib/attempt-rules";
+import { db } from "@/lib/db";
 import { LEVEL_LABEL } from "@/lib/courses";
 
 export const metadata: Metadata = { title: "Course" };
@@ -17,6 +19,9 @@ export default async function CourseDetail({ params }: PageProps<"/student/cours
   const course = await getStudentCourse((await params).courseId, user.id);
   if (!course) notFound();
   const [materials, quizzes] = course.enrolled ? await Promise.all([listStudentMaterials(course.id), listStudentQuizzes(course.id)]) : [[], []];
+  const attempts = course.enrolled && quizzes.length ? await db.attempt.findMany({ where: { userId: user.id, quizId: { in: quizzes.map((q) => q.id) }, status: { in: ["SUBMITTED", "EXPIRED"] }, score: { not: null } }, select: { quizId: true, score: true, totalQuestions: true } }) : [];
+  const best: Record<string, number> = {};
+  for (const a of attempts) best[a.quizId] = Math.max(best[a.quizId] ?? 0, percent(a.score ?? 0, a.totalQuestions));
   const n = course._count;
 
   return (
@@ -47,7 +52,7 @@ export default async function CourseDetail({ params }: PageProps<"/student/cours
               </section>
               <section aria-labelledby="qz">
                 <h2 id="qz" className="mb-3 text-h3">Quizzes</h2>
-                {quizzes.length === 0 ? <p className="rounded-xl border border-dashed border-ink-soft/40 bg-card p-6 text-sm text-ink-soft">Your instructor has not published a quiz for this course yet. It will appear here when they do.</p> : <StudentQuizzes quizzes={quizzes} />}
+                {quizzes.length === 0 ? <p className="rounded-xl border border-dashed border-ink-soft/40 bg-card p-6 text-sm text-ink-soft">Your instructor has not published a quiz for this course yet. It will appear here when they do.</p> : <StudentQuizzes courseId={course.id} quizzes={quizzes} best={best} />}
               </section>
             </>
           ) : (

@@ -26,7 +26,8 @@ function createClient() {
     keepAlive: true,
     max: 5,
   });
-  return new PrismaClient({ adapter }).$extends({
+  // maxWait: the default 2 s to start an interactive transaction is shorter than a fresh Neon connection (~3.5 s), which made autosave fail intermittently.
+  return new PrismaClient({ adapter, transactionOptions: { maxWait: 15_000, timeout: 20_000 } }).$extends({
     query: {
       async $allOperations({ operation, args, query }) {
         for (let attempt = 1; ; attempt++) {

@@ -58,9 +58,18 @@ export async function createCourse(_prev: CourseFormState, formData: FormData): 
 export async function updateCourse(courseId: string, _prev: CourseFormState, formData: FormData): Promise<CourseFormState> {
   const who = await authorize("INSTRUCTOR");
   if (!who.ok) return { error: who.message };
-  if (!(await findOwnedCourse(who.user, courseId))) return { error: "That course no longer exists." };
+  const existing = await findOwnedCourse(who.user, courseId);
+  if (!existing) return { error: "That course no longer exists." };
   const { values, parsed } = readForm(formData);
   if (!parsed.success) return failure(values, parsed.error.issues);
+  if (existing.status === "PUBLISHED") {
+    const readyMaterials = await db.material.count({ where: { courseId, status: "READY" } });
+    const failed = courseChecklist({ description: parsed.data.description, readyMaterials }).find((i) => !i.ok);
+    if (failed) {
+      const message = `This course is published, so it must keep meeting the publish requirements: ${failed.label.toLowerCase()}. Unpublish it first to shorten the description.`;
+      return { error: message, fieldErrors: failed.id === "description" ? { description: message } : undefined, values };
+    }
+  }
 
   // Ownership is part of the write itself, not only of the check above.
   const { count } = await db.course.updateMany({ where: { id: courseId, instructorId: who.user.id }, data: parsed.data });
