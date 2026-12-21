@@ -1,0 +1,253 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  INSTRUCTOR
+  STUDENT
+}
+
+enum PublishStatus {
+  DRAFT
+  PUBLISHED
+}
+
+enum CourseLevel {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+}
+
+enum MaterialStatus {
+  UPLOADED
+  PROCESSING
+  READY
+  FAILED
+}
+
+enum QuestionStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum Difficulty {
+  EASY
+  MEDIUM
+  HARD
+}
+
+enum GenerationStatus {
+  RUNNING
+  SUCCEEDED
+  REJECTED
+  FAILED
+}
+
+enum AttemptStatus {
+  IN_PROGRESS
+  SUBMITTED
+  EXPIRED
+}
+
+/// Mirrors a Clerk user. `role` stays null until onboarding (phase 1).
+model User {
+  id        String   @id @default(cuid())
+  clerkId   String   @unique
+  email     String   @unique
+  name      String?
+  imageUrl  String?
+  role      Role?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  taughtCourses Course[]     @relation("CourseInstructor")
+  enrollments   Enrollment[]
+  attempts      Attempt[]
+
+  @@index([role])
+}
+
+model Course {
+  id           String        @id @default(cuid())
+  instructorId String
+  title        String
+  slug         String        @unique
+  summary      String
+  description  String
+  category     String
+  level        CourseLevel   @default(BEGINNER)
+  status       PublishStatus @default(DRAFT)
+  publishedAt  DateTime?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  instructor  User         @relation("CourseInstructor", fields: [instructorId], references: [id], onDelete: Cascade)
+  materials   Material[]
+  quizzes     Quiz[]
+  enrollments Enrollment[]
+
+  @@index([instructorId])
+  @@index([status, publishedAt])
+}
+
+model Enrollment {
+  id         String   @id @default(cuid())
+  userId     String
+  courseId   String
+  enrolledAt DateTime @default(now())
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, courseId])
+  @@index([courseId])
+}
+
+/// Study material. The file lives in private Vercel Blob; only `blobPathname` is stored,
+/// never a public URL. `extractedText` is the grounding source for AI generation.
+model Material {
+  id            String         @id @default(cuid())
+  courseId      String
+  title         String
+  fileName      String
+  mimeType      String
+  sizeBytes     Int
+  blobPathname  String         @unique
+  status        MaterialStatus @default(UPLOADED)
+  extractedText String?
+  pageCount     Int?
+  createdAt     DateTime       @default(now())
+
+  course  Course         @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  quizzes QuizMaterial[]
+
+  @@index([courseId])
+}
+
+model Quiz {
+  id                  String        @id @default(cuid())
+  courseId            String
+  title               String
+  description         String?
+  status              PublishStatus @default(DRAFT)
+  durationMinutes     Int           @default(20)
+  passPercentage      Int           @default(60)
+  /// null = serve every approved question; otherwise a random subset per attempt.
+  questionsPerAttempt Int?
+  publishedAt         DateTime?
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
+
+  course      Course          @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  materials   QuizMaterial[]
+  questions   Question[]
+  attempts    Attempt[]
+  generations GenerationRun[]
+
+  @@index([courseId, status])
+}
+
+model QuizMaterial {
+  quizId     String
+  materialId String
+
+  quiz     Quiz     @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  material Material @relation(fields: [materialId], references: [id], onDelete: Cascade)
+
+  @@id([quizId, materialId])
+  @@index([materialId])
+}
+
+model Question {
+  id            String         @id @default(cuid())
+  quizId        String
+  prompt        String
+  explanation   String
+  /// Verbatim passage from the material that supports the answer (grounding proof).
+  sourceExcerpt String
+  difficulty    Difficulty     @default(MEDIUM)
+  status        QuestionStatus @default(PENDING)
+  position      Int            @default(0)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  quiz    Quiz            @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  options Option[]
+  answers AttemptAnswer[]
+
+  @@index([quizId, status])
+}
+
+model Option {
+  id         String  @id @default(cuid())
+  questionId String
+  text       String
+  isCorrect  Boolean @default(false)
+  position   Int     @default(0)
+
+  question Question        @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  answers  AttemptAnswer[]
+
+  @@index([questionId])
+}
+
+/// Audit trail for every AI generation: what was asked, what guardrails decided.
+model GenerationRun {
+  id             String           @id @default(cuid())
+  quizId         String
+  model          String
+  status         GenerationStatus @default(RUNNING)
+  requestedCount Int
+  acceptedCount  Int              @default(0)
+  rejectedCount  Int              @default(0)
+  failureReason  String?
+  createdAt      DateTime         @default(now())
+  finishedAt     DateTime?
+
+  quiz Quiz @relation(fields: [quizId], references: [id], onDelete: Cascade)
+
+  @@index([quizId])
+}
+
+model Attempt {
+  id             String        @id @default(cuid())
+  quizId         String
+  userId         String
+  status         AttemptStatus @default(IN_PROGRESS)
+  startedAt      DateTime      @default(now())
+  /// Server-enforced deadline; submissions after this are rejected or auto-expired.
+  expiresAt      DateTime
+  submittedAt    DateTime?
+  score          Int?
+  totalQuestions Int
+  /// Per-attempt randomised order: [{ questionId, optionIds: [...] }].
+  layout         Json
+
+  quiz    Quiz            @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  user    User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  answers AttemptAnswer[]
+
+  @@index([userId, quizId])
+  @@index([quizId, status])
+}
+
+model AttemptAnswer {
+  id               String   @id @default(cuid())
+  attemptId        String
+  questionId       String
+  selectedOptionId String?
+  isCorrect        Boolean
+  answeredAt       DateTime @default(now())
+
+  attempt        Attempt  @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  question       Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  selectedOption Option?  @relation(fields: [selectedOptionId], references: [id], onDelete: SetNull)
+
+  @@unique([attemptId, questionId])
+}
