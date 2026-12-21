@@ -3,7 +3,14 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@/generated/prisma/client";
 import { serverEnv } from "@/lib/env";
 
+// Retry rules. A retry is only safe when the statement cannot have run twice:
+// - read operations are idempotent, so any transient connection error may be retried;
+// - everything else (create/update/delete/upsert/raw/...) is retried ONLY for errors raised while
+//   the connection was still being established, i.e. before the statement was sent. A reset or
+//   timeout mid-query may have committed already, so it is surfaced instead of replayed.
 const TRANSIENT = /timeout|ECONNRESET|ETIMEDOUT|ConnectionClosed|Connection terminated|P1001|P1017/i;
+const NEVER_SENT = /timeout exceeded when trying to connect|Connection terminated due to connection timeout|P1001/i;
+const READ_OPS = new Set(["findUnique", "findUniqueOrThrow", "findFirst", "findFirstOrThrow", "findMany", "count", "aggregate", "groupBy"]);
 const MAX_ATTEMPTS = 3;
 
 function createClient() {
@@ -18,13 +25,14 @@ function createClient() {
   });
   return new PrismaClient({ adapter }).$extends({
     query: {
-      async $allOperations({ args, query }) {
+      async $allOperations({ operation, args, query }) {
         for (let attempt = 1; ; attempt++) {
           try {
             return await query(args);
           } catch (error) {
             const text = error instanceof Error ? `${error.name} ${error.message} ${(error as { code?: string }).code ?? ""}` : "";
-            if (attempt >= MAX_ATTEMPTS || !TRANSIENT.test(text)) throw error;
+            const retryable = READ_OPS.has(operation) ? TRANSIENT.test(text) : NEVER_SENT.test(text);
+            if (attempt >= MAX_ATTEMPTS || !retryable) throw error;
           }
         }
       },

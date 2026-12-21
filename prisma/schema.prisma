@@ -57,14 +57,16 @@ enum AttemptStatus {
 
 /// Mirrors a Clerk user. `role` stays null until onboarding (phase 1).
 model User {
-  id        String   @id @default(cuid())
-  clerkId   String   @unique
-  email     String   @unique
-  name      String?
-  imageUrl  String?
-  role      Role?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id              String   @id @default(cuid())
+  clerkId         String   @unique
+  email           String   @unique
+  name            String?
+  imageUrl        String?
+  role            Role?
+  /// False until the role has been mirrored to Clerk publicMetadata; auth.ts self-heals while false.
+  clerkRoleSynced Boolean  @default(false)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 
   taughtCourses Course[]     @relation("CourseInstructor")
   enrollments   Enrollment[]
@@ -112,17 +114,22 @@ model Enrollment {
 /// Study material. The file lives in private Vercel Blob; only `blobPathname` is stored,
 /// never a public URL. `extractedText` is the grounding source for AI generation.
 model Material {
-  id            String         @id @default(cuid())
-  courseId      String
-  title         String
-  fileName      String
-  mimeType      String
-  sizeBytes     Int
-  blobPathname  String         @unique
-  status        MaterialStatus @default(UPLOADED)
-  extractedText String?
-  pageCount     Int?
-  createdAt     DateTime       @default(now())
+  id             String         @id @default(cuid())
+  courseId       String
+  title          String
+  fileName       String
+  mimeType       String
+  sizeBytes      Int
+  blobPathname   String         @unique
+  status         MaterialStatus @default(UPLOADED)
+  extractedText  String?
+  pageCount      Int?
+  wordCount      Int?
+  /// Friendly, non-technical reason when status is FAILED (safe to show to the instructor).
+  failureReason  String?
+  /// Prompt-injection scan result: [{ rule, label, excerpt }]. Empty array = clean, null = not scanned.
+  injectionFlags Json?
+  createdAt      DateTime       @default(now())
 
   course  Course         @relation(fields: [courseId], references: [id], onDelete: Cascade)
   quizzes QuizMaterial[]

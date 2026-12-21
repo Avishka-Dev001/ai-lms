@@ -2,6 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { auth, clerkClient, currentUser } from "@clerk/nextjs/server";
 import { forbidden, redirect } from "next/navigation";
+import { after } from "next/server";
 import type { Role } from "@/generated/prisma/enums";
 import type { User } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
@@ -23,10 +24,10 @@ const PROFILE_REFRESH_MS = 24 * 60 * 60 * 1000;
 async function syncUser(clerkId: string): Promise<User | null> {
   const clerkUser = await currentUser();
   if (!clerkUser) return null;
-  const email = clerkUser.primaryEmailAddress?.emailAddress ?? clerkUser.emailAddresses[0]?.emailAddress;
-  if (!email) throw new Error("Authenticated Clerk user has no email address");
+  const primary = clerkUser.primaryEmailAddress ?? clerkUser.emailAddresses[0];
+  if (!primary) throw new Error("Authenticated Clerk user has no email address");
   const profile = {
-    email,
+    email: primary.emailAddress,
     name: [clerkUser.firstName, clerkUser.lastName].filter(Boolean).join(" ") || null,
     imageUrl: clerkUser.imageUrl || null,
   };
@@ -36,7 +37,43 @@ async function syncUser(clerkId: string): Promise<User | null> {
     // Two parallel first requests can race on the unique clerkId; the loser just reads the winner's row.
     const raced = await db.user.findUnique({ where: { clerkId } });
     if (raced) return raced;
-    throw error;
+    if (!(await db.user.findUnique({ where: { email: profile.email } }))) throw error;
+    return resolveEmailConflict(clerkId, profile, primary.verification?.status === "verified");
+  }
+}
+
+/**
+ * A different account already owns this email in our table (the old Clerk account was deleted and
+ * recreated, or the person switched sign-in method). We never crash and never guess:
+ * - Verified email: Clerk guarantees only the mailbox owner holds a verified address, so the person
+ *   is the same human. Re-bind the existing row to the new clerkId, keeping their role and courses.
+ * - Unverified email: someone could merely have typed another person's address, so we must not hand
+ *   over that account. Create a separate row with a placeholder email that can never collide.
+ */
+async function resolveEmailConflict(clerkId: string, profile: { email: string; name: string | null; imageUrl: string | null }, verified: boolean): Promise<User> {
+  if (verified) {
+    await db.user.updateMany({
+      where: { email: profile.email, clerkId: { not: clerkId } },
+      data: { clerkId, name: profile.name, imageUrl: profile.imageUrl, clerkRoleSynced: false },
+    });
+    const row = await db.user.findUnique({ where: { clerkId } });
+    if (row) return row;
+  }
+  return db.user.upsert({
+    where: { clerkId },
+    create: { clerkId, ...profile, email: `${clerkId}@unverified.invalid` },
+    update: { name: profile.name, imageUrl: profile.imageUrl },
+  });
+}
+
+/** Mirrors the DB role to Clerk publicMetadata when an earlier attempt failed. DB stays the source of truth. */
+async function mirrorRoleToClerk(user: { id: string; clerkId: string; role: Role }): Promise<void> {
+  try {
+    const client = await clerkClient();
+    await client.users.updateUserMetadata(user.clerkId, { publicMetadata: { role: user.role } });
+    await db.user.updateMany({ where: { id: user.id, role: user.role }, data: { clerkRoleSynced: true } });
+  } catch (error) {
+    console.error("Clerk publicMetadata mirror failed:", error instanceof Error ? error.name : "unknown error");
   }
 }
 
@@ -49,8 +86,13 @@ export const getCurrentUser = cache(async (): Promise<User | null> => {
   const { userId } = await auth();
   if (!userId) return null;
   const existing = await db.user.findUnique({ where: { clerkId: userId } });
-  if (existing && Date.now() - existing.updatedAt.getTime() < PROFILE_REFRESH_MS) return existing;
-  return (await syncUser(userId)) ?? existing;
+  const user = existing && Date.now() - existing.updatedAt.getTime() < PROFILE_REFRESH_MS ? existing : ((await syncUser(userId)) ?? existing);
+  // Self-heal: a role whose Clerk mirror failed earlier is retried after the response, until it succeeds.
+  if (user?.role && !user.clerkRoleSynced) {
+    const { id, clerkId, role } = user;
+    after(() => mirrorRoleToClerk({ id, clerkId, role }));
+  }
+  return user;
 });
 
 /** Pages: signed-in user (any role state) or redirect to /sign-in. */
@@ -97,12 +139,7 @@ export async function assignRoleOnce(user: User, role: Role): Promise<Role> {
     const current = await db.user.findUniqueOrThrow({ where: { id: user.id }, select: { role: true } });
     return current.role ?? role;
   }
-  try {
-    const client = await clerkClient();
-    await client.users.updateUserMetadata(user.clerkId, { publicMetadata: { role } });
-  } catch (error) {
-    // The database is authoritative; the Clerk mirror is best-effort and must not block onboarding.
-    console.error("Clerk publicMetadata mirror failed:", error instanceof Error ? error.name : "unknown error");
-  }
+  // Best-effort; if it fails, getCurrentUser() retries it on later requests.
+  await mirrorRoleToClerk({ id: user.id, clerkId: user.clerkId, role });
   return role;
 }
