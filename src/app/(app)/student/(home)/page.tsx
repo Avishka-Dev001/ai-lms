@@ -1,3 +1,4 @@
+import { firstName } from "@/lib/utils";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
@@ -16,13 +17,13 @@ export default async function StudentOverview() {
   const [mine, progress] = await Promise.all([listMyCourses(user.id), studentProgress(user.id)]);
   const enrolled = mine.length;
   const average = progress.average;
-  const firstName = user.name?.split(" ")[0];
+  const first = firstName(user.name);
 
   return (
     <>
       <PageHeader
         eyebrow="Student overview"
-        title={firstName ? `Welcome, ${firstName}.` : "Welcome."}
+        title={first ? `Welcome, ${first}.` : "Welcome."}
         lead="Your courses, the quizzes you’ve taken, and how you’re doing across them."
       />
       <dl className="grid grid-cols-1 gap-4 sm:grid-cols-3">

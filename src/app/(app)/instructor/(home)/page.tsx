@@ -1,3 +1,4 @@
+import { firstName } from "@/lib/utils";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
@@ -19,13 +20,13 @@ export default async function InstructorOverview() {
     db.enrollment.count({ where: { course: mine } }),
     db.quiz.count({ where: { course: mine, status: "PUBLISHED" } }),
   ]);
-  const firstName = user.name?.split(" ")[0];
+  const first = firstName(user.name);
 
   return (
     <>
       <PageHeader
         eyebrow="Instructor overview"
-        title={firstName ? `Welcome, ${firstName}.` : "Welcome."}
+        title={first ? `Welcome, ${first}.` : "Welcome."}
         lead="This is your teaching desk: your courses, the material behind them, and who is learning from it."
       />
       <dl className="grid grid-cols-2 gap-4 xl:grid-cols-5">
