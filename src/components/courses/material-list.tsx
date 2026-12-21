@@ -3,6 +3,7 @@ import type { Material } from "@/generated/prisma/client";
 import type { InjectionFlag } from "@/lib/materials/injection";
 import { formatBytes } from "@/lib/materials/limits";
 import { DeleteMaterial } from "./delete-material";
+import { RetryMaterial } from "./retry-material";
 
 export type MaterialView = Pick<Material, "id" | "title" | "fileName" | "mimeType" | "sizeBytes" | "status" | "wordCount" | "pageCount" | "failureReason" | "injectionFlags" | "createdAt">;
 
@@ -45,7 +46,10 @@ export function MaterialList({ materials }: { materials: MaterialView[] }) {
               </div>
             </div>
             {m.status === "FAILED" && m.failureReason && (
-              <p role="status" className="mt-3 rounded-lg border border-destructive/25 bg-destructive/5 px-3 py-2 text-sm leading-relaxed">{m.failureReason}</p>
+              <div role="status" className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/25 bg-destructive/5 px-3 py-2 text-sm leading-relaxed">
+                <p className="min-w-0 flex-1 basis-60">{m.failureReason}</p>
+                <RetryMaterial id={m.id} name={m.title} />
+              </div>
             )}
             {flags.length > 0 && (
               <div role="status" className="mt-3 rounded-lg border border-vermilion/35 bg-vermilion/5 px-3 py-3 text-sm">

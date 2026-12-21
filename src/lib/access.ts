@@ -1,6 +1,7 @@
 import "server-only";
+import { cache } from "react";
 import { notFound } from "next/navigation";
-import type { Course, Material } from "@/generated/prisma/client";
+import type { Course, Material, Quiz } from "@/generated/prisma/client";
 import { getCurrentUser, type UserWithRole } from "@/lib/auth";
 import { db } from "@/lib/db";
 
@@ -10,10 +11,33 @@ import { db } from "@/lib/db";
  */
 
 /** Pages: the instructor's own course, or a real 404 (never reveals that someone else's exists). */
+// Cached per request: the course layout and the page both call it and cost one query.
+const ownedCourse = cache((instructorId: string, courseId: string) => db.course.findFirst({ where: { id: courseId, instructorId } }));
 export async function requireOwnedCourse(user: UserWithRole, courseId: string): Promise<Course> {
-  const course = await db.course.findFirst({ where: { id: courseId, instructorId: user.id } });
+  const course = await ownedCourse(user.id, courseId);
   if (!course) notFound();
   return course;
+}
+
+const ownedQuiz = cache((instructorId: string, quizId: string, courseId: string) =>
+  db.quiz.findFirst({ where: { id: quizId, courseId, course: { instructorId } } }),
+);
+/** Pages: the instructor's own quiz inside that course, or 404. */
+export async function requireOwnedQuiz(user: UserWithRole, courseId: string, quizId: string): Promise<Quiz> {
+  const quiz = await ownedQuiz(user.id, quizId, courseId);
+  if (!quiz) notFound();
+  return quiz;
+}
+
+/** Actions/routes. Quiz, question and run lookups all join up to the course's instructor. */
+export function findOwnedQuiz(user: UserWithRole, quizId: string) {
+  return db.quiz.findFirst({ where: { id: quizId, course: { instructorId: user.id } } });
+}
+export function findOwnedQuestion(user: UserWithRole, questionId: string) {
+  return db.question.findFirst({ where: { id: questionId, quiz: { course: { instructorId: user.id } } }, include: { options: { orderBy: { position: "asc" } } } });
+}
+export function findOwnedRun(user: UserWithRole, runId: string) {
+  return db.generationRun.findFirst({ where: { id: runId, quiz: { course: { instructorId: user.id } } } });
 }
 
 /** Actions/route handlers: same check, returning null instead of throwing. */

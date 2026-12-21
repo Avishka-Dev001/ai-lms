@@ -7,9 +7,8 @@ import { z } from "zod";
 import { findOwnedCourse, findOwnedMaterial } from "@/lib/access";
 import { authorize } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { extractFromBuffer, sniffFileType } from "@/lib/materials/extract";
-import { MAX_FILE_BYTES, MAX_FILES_PER_COURSE, blobPrefix, extOf } from "@/lib/materials/limits";
-import { deleteBlobs, deleteCourseBlobs, readBlob } from "@/lib/materials/storage";
+import { extractMaterial } from "@/lib/materials/process";
+import { deleteBlobs, deleteCourseBlobs } from "@/lib/materials/storage";
 
 const text = (min: number, max: number, label: string) =>
   z.string().trim().min(min, `${label} needs at least ${min} characters.`).max(max, `${label} can be at most ${max} characters.`);
@@ -85,87 +84,38 @@ export async function deleteCourse(courseId: string): Promise<{ error: string } 
 const processSchema = z.object({
   courseId: z.string().min(1).max(60),
   pathname: z.string().min(1).max(300),
-  fileName: z.string().trim().min(1).max(200),
 });
 
 export type ProcessResult = { ok: true; status: "READY" | "FAILED" } | { ok: false; error: string };
 
 /**
- * Runs after the browser has uploaded straight to private Blob: re-checks auth + ownership, verifies the
- * real file type from its bytes, extracts + normalises text, scans for injection patterns, stores the result.
+ * Runs after the browser has uploaded straight to private Blob. The row already exists (created with the upload token);
+ * this re-checks ownership and extracts. If this request never arrives or dies, recovery picks the row up later.
  */
 export async function processMaterial(input: unknown): Promise<ProcessResult> {
   const who = await authorize("INSTRUCTOR");
   if (!who.ok) return { ok: false, error: who.message };
   const parsed = processSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "That upload request was not valid." };
-  const { courseId, pathname, fileName } = parsed.data;
+  const { courseId, pathname } = parsed.data;
 
-  const course = await findOwnedCourse(who.user, courseId);
-  const prefix = blobPrefix(courseId);
-  // The pathname must be one this server's token route could have issued for this course.
-  if (!course || !pathname.startsWith(prefix) || pathname.includes("..") || pathname.slice(prefix.length).includes("/")) {
-    return { ok: false, error: "That upload could not be matched to your course." };
-  }
-  const claimedExt = extOf(fileName);
-  if (!claimedExt) {
-    await deleteBlobs([pathname]);
-    return { ok: false, error: "Only PDF, DOCX and DOC files are accepted." };
-  }
+  const material = (await findOwnedCourse(who.user, courseId)) && (await db.material.findFirst({ where: { blobPathname: pathname, courseId }, select: { id: true } }));
+  if (!material) return { ok: false, error: "That upload could not be matched to your course." };
 
-  const existing = await db.material.findUnique({ where: { blobPathname: pathname }, select: { id: true } });
-  if (existing) return { ok: false, error: "This upload was already processed." };
-  if ((await db.material.count({ where: { courseId } })) >= MAX_FILES_PER_COURSE) {
-    await deleteBlobs([pathname]);
-    return { ok: false, error: "This course has reached its file limit." };
-  }
-
-  const buf = await readBlob(pathname, MAX_FILE_BYTES).catch(() => null);
-  if (!buf) {
-    await deleteBlobs([pathname]);
-    return { ok: false, error: "The file is missing or larger than the 20 MB limit." };
-  }
-  const sniffed = sniffFileType(buf);
-  if (!sniffed) {
-    await deleteBlobs([pathname]);
-    return { ok: false, error: `“${fileName}” is not a real PDF or Word document, even though its name says so. It was rejected and removed.` };
-  }
-
-  const material = await db.material.create({
-    data: {
-      courseId,
-      title: fileName.replace(/\.[^.]+$/, "").slice(0, 120) || "Untitled material",
-      fileName,
-      mimeType: sniffed.mime,
-      sizeBytes: buf.length,
-      blobPathname: pathname,
-      status: "PROCESSING",
-    },
-    select: { id: true },
-  });
-
-  let status: "READY" | "FAILED";
-  try {
-    const result = await extractFromBuffer(buf, sniffed.ext);
-    if (result.ok) {
-      await db.material.update({
-        where: { id: material.id },
-        data: { status: "READY", extractedText: result.text, wordCount: result.wordCount, pageCount: result.pageCount, injectionFlags: result.flags },
-      });
-    } else {
-      await db.material.update({ where: { id: material.id }, data: { status: "FAILED", failureReason: result.reason } });
-    }
-    status = result.ok ? "READY" : "FAILED";
-  } catch (error) {
-    // Never leave a row spinning on an unexpected error; log the type only and show a generic reason.
-    console.error("Material processing failed:", error instanceof Error ? error.name : "unknown error");
-    await db.material
-      .update({ where: { id: material.id }, data: { status: "FAILED", failureReason: "Something went wrong while reading this file. Delete it and upload it again." } })
-      .catch(() => null);
-    status = "FAILED";
-  }
+  const outcome = await extractMaterial(material.id, "fresh");
   revalidatePath(`/instructor/courses/${courseId}`);
-  return { ok: true, status };
+  return outcome === "SKIPPED" ? { ok: false, error: "This upload is already being processed." } : { ok: true, status: outcome };
+}
+
+/** Retry button for a failed or stuck file: re-reads the stored blob. Ownership-checked. */
+export async function retryMaterial(materialId: string): Promise<{ ok: boolean; error?: string }> {
+  const who = await authorize("INSTRUCTOR");
+  if (!who.ok) return { ok: false, error: who.message };
+  const material = await findOwnedMaterial(who.user, String(materialId).slice(0, 60));
+  if (!material) return { ok: false, error: "That file no longer exists." };
+  const outcome = await extractMaterial(material.id, "retry");
+  revalidatePath(`/instructor/courses/${material.courseId}`);
+  return outcome === "SKIPPED" ? { ok: false, error: "This file is still being processed. Give it a moment." } : { ok: true };
 }
 
 export async function deleteMaterial(materialId: string): Promise<{ ok: boolean; error?: string }> {

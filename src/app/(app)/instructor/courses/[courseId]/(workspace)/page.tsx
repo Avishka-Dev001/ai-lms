@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Lock } from "lucide-react";
+import { after } from "next/server";
 import { DeleteCourse } from "@/components/courses/delete-course";
 import { MaterialList } from "@/components/courses/material-list";
+import { AutoRefresh } from "@/components/courses/auto-refresh";
 import { MaterialUploader } from "@/components/courses/material-uploader";
+import { QuizList, type QuizRow } from "@/components/quizzes/quiz-list";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { requireOwnedCourse } from "@/lib/access";
@@ -11,10 +13,12 @@ import { requireRole } from "@/lib/auth";
 import { LEVEL_LABEL } from "@/lib/courses";
 import { db } from "@/lib/db";
 import { MAX_FILES_PER_COURSE } from "@/lib/materials/limits";
+import { extractMaterial, staleMaterialIds } from "@/lib/materials/process";
+import { expireStaleRuns } from "@/lib/ai/run";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Course workspace" };
-// Server actions on this page (file processing) inherit this limit; extraction of a 20 MB file is well inside it.
+// Server actions on this page (file processing) and the after() recovery inherit this limit; extraction of a 20 MB file is well inside it.
 export const maxDuration = 60;
 
 const TABS = [
@@ -23,7 +27,6 @@ const TABS = [
   { id: "quizzes", label: "Quizzes" },
 ] as const;
 const dateFmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric" });
-const staleCutoff = () => new Date(Date.now() - 10 * 60 * 1000);
 
 export default async function CourseWorkspace({ params, searchParams }: { params: Promise<{ courseId: string }>; searchParams: Promise<{ tab?: string }> }) {
   const user = await requireRole("INSTRUCTOR");
@@ -31,19 +34,31 @@ export default async function CourseWorkspace({ params, searchParams }: { params
   const wanted = (await searchParams).tab;
   const tab = TABS.find((t) => t.id === wanted)?.id ?? "overview";
 
-  // Uploads whose processing was interrupted (tab closed, function killed) must not spin forever.
-  await db.material.updateMany({
-    where: { courseId: course.id, status: { in: ["PROCESSING", "UPLOADED"] }, createdAt: { lt: staleCutoff() } },
-    data: { status: "FAILED", failureReason: "Processing was interrupted before it finished. Delete this file and upload it again." },
-  });
+  // Recovery: files whose processing died (tab closed, function killed) are finished or failed in the background,
+  // and the AutoRefresh below shows the outcome. A normal page load never waits for it.
+  const stale = await staleMaterialIds(course.id);
+  if (stale.length > 0) after(() => Promise.all(stale.map((id) => extractMaterial(id, "recover"))));
+  await expireStaleRuns({ quiz: { courseId: course.id } });
   const materials = await db.material.findMany({
     where: { courseId: course.id },
     orderBy: { createdAt: "desc" },
     select: { id: true, title: true, fileName: true, mimeType: true, sizeBytes: true, status: true, wordCount: true, pageCount: true, failureReason: true, injectionFlags: true, createdAt: true },
   });
+  const processing = materials.some((m) => m.status === "PROCESSING" || m.status === "UPLOADED");
   const ready = materials.filter((m) => m.status === "READY");
   const words = ready.reduce((n, m) => n + (m.wordCount ?? 0), 0);
   const base = `/instructor/courses/${course.id}`;
+
+  let quizRows: QuizRow[] = [];
+  if (tab === "quizzes") {
+    const [quizzes, counts, running] = await Promise.all([
+      db.quiz.findMany({ where: { courseId: course.id }, orderBy: { createdAt: "desc" }, select: { id: true, title: true, createdAt: true, _count: { select: { materials: true } } } }),
+      db.question.groupBy({ by: ["quizId", "status"], where: { quiz: { courseId: course.id } }, _count: { _all: true } }),
+      db.generationRun.findMany({ where: { quiz: { courseId: course.id }, status: "RUNNING" }, select: { quizId: true } }),
+    ]);
+    const n = (quizId: string, status: string) => counts.find((c) => c.quizId === quizId && c.status === status)?._count._all ?? 0;
+    quizRows = quizzes.map((q) => ({ id: q.id, title: q.title, materialCount: q._count.materials, pending: n(q.id, "PENDING"), approved: n(q.id, "APPROVED"), rejected: n(q.id, "REJECTED"), running: running.some((r) => r.quizId === q.id), createdAt: q.createdAt }));
+  }
 
   return (
     <>
@@ -112,18 +127,8 @@ export default async function CourseWorkspace({ params, searchParams }: { params
         </section>
       )}
 
-      {tab === "quizzes" && (
-        <section className="rounded-xl border border-dashed border-ink-soft/40 bg-card p-6 sm:p-9">
-          <Lock className="size-5 text-ink-soft" aria-hidden />
-          <h2 className="mt-3 text-h2">Quizzes arrive after your material is ready.</h2>
-          <p className="mt-3 max-w-xl leading-relaxed text-ink-soft">
-            {ready.length > 0
-              ? `${ready.length} ${ready.length === 1 ? "file is" : "files are"} ready with ${words.toLocaleString()} words of text. Quiz generation is not available yet; when it is, it will start from these files and you will review every question before anything is published.`
-              : "Upload at least one file and wait for it to be marked Ready. Quiz generation is not available yet; when it is, it will start from your ready files and you will review every question before anything is published."}
-          </p>
-          <Link href={`${base}?tab=materials`} className={buttonVariants({ variant: "outline", size: "lg", className: "mt-5 h-9 px-4 text-sm" })}>Go to materials</Link>
-        </section>
-      )}
+      {tab === "quizzes" && <QuizList courseId={course.id} quizzes={quizRows} readyCount={ready.length} />}
+      <AutoRefresh active={processing || quizRows.some((q) => q.running)} />
     </>
   );
 }

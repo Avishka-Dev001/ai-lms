@@ -33,12 +33,12 @@ export function MaterialUploader({ courseId, remaining }: { courseId: string; re
           access: "private",
           contentType: FILE_TYPES[ext].mime,
           handleUploadUrl: "/api/materials/upload",
-          clientPayload: JSON.stringify({ courseId }),
+          clientPayload: JSON.stringify({ courseId, fileName: file.name, size: file.size }),
           multipart: file.size > 8 * 1024 * 1024,
           onUploadProgress: ({ percentage }) => patch(key, { progress: Math.round(percentage) }),
         });
         patch(key, { phase: "processing", progress: 100 });
-        const res = await processMaterial({ courseId, pathname: blob.pathname, fileName: file.name });
+        const res = await processMaterial({ courseId, pathname: blob.pathname });
         if (!res.ok) return patch(key, { phase: "error", error: res.error });
         // The saved row (ready or failed, with its reason) now appears in the list below.
         router.refresh();
