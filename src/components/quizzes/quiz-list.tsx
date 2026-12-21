@@ -3,7 +3,7 @@ import { LoaderCircle, Plus } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 
-export type QuizRow = { id: string; title: string; materialCount: number; pending: number; approved: number; rejected: number; running: boolean; createdAt: Date };
+export type QuizRow = { id: string; title: string; published: boolean; materialCount: number; pending: number; approved: number; rejected: number; running: boolean; createdAt: Date };
 
 const dateFmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
@@ -69,7 +69,7 @@ export function QuizList({ courseId, quizzes, readyCount }: { courseId: string; 
                     Generating
                   </span>
                 )}
-                <Badge variant="secondary">Draft</Badge>
+                <Badge variant="secondary">{q.published ? "Published" : "Draft"}</Badge>
                 <span className={q.pending > 0 ? "font-medium text-vermilion" : "text-ink-soft"}>{q.pending} to review</span>
                 <span className="text-moss">{q.approved} approved</span>
                 {q.rejected > 0 && <span className="text-ink-soft">{q.rejected} rejected</span>}

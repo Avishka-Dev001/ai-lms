@@ -7,6 +7,7 @@ import { z } from "zod";
 import { findOwnedCourse, findOwnedMaterial } from "@/lib/access";
 import { authorize } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { allOk, courseChecklist } from "@/lib/publishing";
 import { extractMaterial } from "@/lib/materials/process";
 import { deleteBlobs, deleteCourseBlobs } from "@/lib/materials/storage";
 
@@ -123,9 +124,33 @@ export async function deleteMaterial(materialId: string): Promise<{ ok: boolean;
   if (!who.ok) return { ok: false, error: who.message };
   const material = await findOwnedMaterial(who.user, materialId);
   if (!material) return { ok: false, error: "That file no longer exists." };
+  if (material.status === "READY") {
+    const course = await db.course.findUnique({ where: { id: material.courseId }, select: { status: true, _count: { select: { materials: { where: { status: "READY" } } } } } });
+    if (course?.status === "PUBLISHED" && course._count.materials <= 1) return { ok: false, error: "This is the last ready file of a published course. Unpublish the course first, or upload another file." };
+  }
 
   await db.material.deleteMany({ where: { id: material.id, course: { instructorId: who.user.id } } });
   await deleteBlobs([material.blobPathname]);
   revalidatePath(`/instructor/courses/${material.courseId}`);
+  return { ok: true };
+}
+
+/** Publish needs the checklist to pass (re-checked on the server). Unpublish hides the course from students; enrolments are kept. */
+export async function setCoursePublished(courseId: string, publish: boolean): Promise<{ ok: true } | { ok: false; error: string }> {
+  const who = await authorize("INSTRUCTOR");
+  if (!who.ok) return { ok: false, error: who.message };
+  if (typeof courseId !== "string" || courseId.length > 60 || typeof publish !== "boolean") return { ok: false, error: "That input was not valid." };
+  const course = await findOwnedCourse(who.user, courseId);
+  if (!course) return { ok: false, error: "That course no longer exists." };
+  const owned = { id: course.id, instructorId: who.user.id };
+  if (!publish) {
+    await db.course.updateMany({ where: { ...owned, status: "PUBLISHED" }, data: { status: "DRAFT" } });
+  } else {
+    const readyMaterials = await db.material.count({ where: { courseId: course.id, status: "READY" } });
+    if (!allOk(courseChecklist({ description: course.description, readyMaterials }))) return { ok: false, error: "The publish checklist is not complete yet." };
+    await db.course.updateMany({ where: { ...owned, status: "DRAFT" }, data: { status: "PUBLISHED", publishedAt: new Date() } });
+  }
+  revalidatePath("/instructor", "layout");
+  revalidatePath("/student", "layout");
   return { ok: true };
 }

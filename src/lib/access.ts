@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import type { Course, Material, Quiz } from "@/generated/prisma/client";
 import { getCurrentUser, type UserWithRole } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { EDITABLE_QUIZ } from "@/lib/publishing";
 
 /**
  * Ownership layer (on top of role checks). Every query that touches a course or material
@@ -49,14 +50,14 @@ export function findOwnedMaterial(user: UserWithRole, materialId: string) {
   return db.material.findFirst({ where: { id: materialId, course: { instructorId: user.id } } });
 }
 
+export const isQuizEditable = async (quizId: string) => (await db.quiz.count({ where: { id: quizId, ...EDITABLE_QUIZ } })) === 1;
+
 export type MaterialAccess =
-  | { ok: true; material: Material; via: "owner" }
+  | { ok: true; material: Material; via: "owner" | "student" }
   | { ok: false; status: 401 | 403 | 404 };
 
 /**
- * The single permission check for reading a material file. Used by the file route today.
- * Phase 4: add the STUDENT branch here (enrolment in the course + course PUBLISHED) and every
- * caller picks it up; nothing else needs to change.
+ * The single permission check for reading a material file (owner instructor, or student enrolled in the published course).
  */
 export async function authorizeMaterialAccess(materialId: string): Promise<MaterialAccess> {
   const user = await getCurrentUser();
@@ -64,6 +65,11 @@ export async function authorizeMaterialAccess(materialId: string): Promise<Mater
   if (user.role === "INSTRUCTOR") {
     const material = await findOwnedMaterial(user as UserWithRole, materialId);
     return material ? { ok: true, material, via: "owner" } : { ok: false, status: 404 };
+  }
+  if (user.role === "STUDENT") {
+    // Enrolled in a PUBLISHED course, and the file is READY. Anything else looks like "does not exist".
+    const material = await db.material.findFirst({ where: { id: materialId, status: "READY", course: { status: "PUBLISHED", enrollments: { some: { userId: user.id } } } } });
+    return material ? { ok: true, material, via: "student" } : { ok: false, status: 404 };
   }
   return { ok: false, status: 403 };
 }

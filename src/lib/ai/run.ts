@@ -2,6 +2,7 @@ import "server-only";
 import type { Difficulty } from "@/generated/prisma/enums";
 import type { UserWithRole } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { EDITABLE_QUIZ } from "@/lib/publishing";
 import { GEMINI_MODEL, RATE_LIMIT, STALE_RUN_MS } from "./config";
 import { GenerationError } from "./errors";
 import { generateQuestions, type GenerateOutcome } from "./generate";
@@ -104,7 +105,7 @@ export type RegenResult = { ok: true } | { ok: false; status: number; message: s
  * the guard is part of the write, so approved or hand-edited work can never be overwritten.
  */
 export async function regenerateQuestion(user: UserWithRole, questionId: string, call = callGemini): Promise<RegenResult> {
-  const q = await db.question.findFirst({ where: { id: questionId, quiz: { course: { instructorId: user.id } } }, select: { id: true, quizId: true, difficulty: true, status: true, origin: true, editedAt: true } });
+  const q = await db.question.findFirst({ where: { id: questionId, quiz: { course: { instructorId: user.id }, ...EDITABLE_QUIZ } }, select: { id: true, quizId: true, difficulty: true, status: true, origin: true, editedAt: true } });
   if (!q) return { ok: false, status: 404, message: "That question no longer exists." };
   if (q.status === "APPROVED" || q.editedAt || q.origin !== "AI") return { ok: false, status: 409, message: "Only untouched AI questions that are not approved can be regenerated." };
 
@@ -121,7 +122,7 @@ export async function regenerateQuestion(user: UserWithRole, questionId: string,
     }
     const replaced = await db.$transaction(async (tx) => {
       const { count } = await tx.question.updateMany({
-        where: { id: q.id, status: { in: ["PENDING", "REJECTED"] }, editedAt: null, origin: "AI", quiz: { course: { instructorId: user.id } } },
+        where: { id: q.id, status: { in: ["PENDING", "REJECTED"] }, editedAt: null, origin: "AI", quiz: { course: { instructorId: user.id }, ...EDITABLE_QUIZ } },
         data: { prompt: fresh.prompt, explanation: fresh.explanation, sourceExcerpt: fresh.sourceExcerpt, status: "PENDING" },
       });
       if (count === 0) return false;

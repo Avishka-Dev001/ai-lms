@@ -12,11 +12,12 @@ export const metadata: Metadata = { title: "Instructor overview" };
 export default async function InstructorOverview() {
   const user = await requireRole("INSTRUCTOR");
   const mine = { instructorId: user.id };
-  const [courses, published, materials, students] = await Promise.all([
+  const [courses, published, materials, students, publishedQuizzes] = await Promise.all([
     db.course.count({ where: mine }),
     db.course.count({ where: { ...mine, status: "PUBLISHED" } }),
     db.material.count({ where: { course: mine } }),
     db.enrollment.count({ where: { course: mine } }),
+    db.quiz.count({ where: { course: mine, status: "PUBLISHED" } }),
   ]);
   const firstName = user.name?.split(" ")[0];
 
@@ -27,9 +28,10 @@ export default async function InstructorOverview() {
         title={firstName ? `Welcome, ${firstName}.` : "Welcome."}
         lead="This is your teaching desk: your courses, the material behind them, and who is learning from it."
       />
-      <dl className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+      <dl className="grid grid-cols-2 gap-4 xl:grid-cols-5">
         <StatCard label="Courses" value={courses} hint="Drafts and published courses you own." />
-        <StatCard label="Published" value={published} hint="Visible in the student catalogue." />
+        <StatCard label="Published" value={published} hint="Courses visible in the student catalogue." />
+        <StatCard label="Live quizzes" value={publishedQuizzes} hint="Published quizzes students can see." />
         <StatCard label="Study files" value={materials} hint="PDF, DOC and DOCX across your courses." />
         <StatCard label="Enrolments" value={students} hint="Students enrolled in your courses." />
       </dl>

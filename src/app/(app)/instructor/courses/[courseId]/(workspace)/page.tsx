@@ -8,6 +8,8 @@ import { MaterialUploader } from "@/components/courses/material-uploader";
 import { QuizList, type QuizRow } from "@/components/quizzes/quiz-list";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
+import { PublishPanel } from "@/components/publishing/publish-panel";
+import { courseChecklist } from "@/lib/publishing";
 import { requireOwnedCourse } from "@/lib/access";
 import { requireRole } from "@/lib/auth";
 import { LEVEL_LABEL } from "@/lib/courses";
@@ -44,6 +46,7 @@ export default async function CourseWorkspace({ params, searchParams }: { params
     orderBy: { createdAt: "desc" },
     select: { id: true, title: true, fileName: true, mimeType: true, sizeBytes: true, status: true, wordCount: true, pageCount: true, failureReason: true, injectionFlags: true, createdAt: true },
   });
+  const enrolled = tab === "overview" ? await db.enrollment.count({ where: { courseId: course.id } }) : 0;
   const processing = materials.some((m) => m.status === "PROCESSING" || m.status === "UPLOADED");
   const ready = materials.filter((m) => m.status === "READY");
   const words = ready.reduce((n, m) => n + (m.wordCount ?? 0), 0);
@@ -52,12 +55,12 @@ export default async function CourseWorkspace({ params, searchParams }: { params
   let quizRows: QuizRow[] = [];
   if (tab === "quizzes") {
     const [quizzes, counts, running] = await Promise.all([
-      db.quiz.findMany({ where: { courseId: course.id }, orderBy: { createdAt: "desc" }, select: { id: true, title: true, createdAt: true, _count: { select: { materials: true } } } }),
+      db.quiz.findMany({ where: { courseId: course.id }, orderBy: { createdAt: "desc" }, select: { id: true, title: true, status: true, durationMinutes: true, createdAt: true, _count: { select: { materials: true } } } }),
       db.question.groupBy({ by: ["quizId", "status"], where: { quiz: { courseId: course.id } }, _count: { _all: true } }),
       db.generationRun.findMany({ where: { quiz: { courseId: course.id }, status: "RUNNING" }, select: { quizId: true } }),
     ]);
     const n = (quizId: string, status: string) => counts.find((c) => c.quizId === quizId && c.status === status)?._count._all ?? 0;
-    quizRows = quizzes.map((q) => ({ id: q.id, title: q.title, materialCount: q._count.materials, pending: n(q.id, "PENDING"), approved: n(q.id, "APPROVED"), rejected: n(q.id, "REJECTED"), running: running.some((r) => r.quizId === q.id), createdAt: q.createdAt }));
+    quizRows = quizzes.map((q) => ({ id: q.id, title: q.title, published: q.status === "PUBLISHED", materialCount: q._count.materials, pending: n(q.id, "PENDING"), approved: n(q.id, "APPROVED"), rejected: n(q.id, "REJECTED"), running: running.some((r) => r.quizId === q.id), createdAt: q.createdAt }));
   }
 
   return (
@@ -86,6 +89,8 @@ export default async function CourseWorkspace({ params, searchParams }: { params
         ))}
       </nav>
 
+      {tab === "overview" && <PublishPanel kind="course" id={course.id} published={course.status === "PUBLISHED"} items={courseChecklist({ description: course.description, readyMaterials: ready.length })} />}
+
       {tab === "overview" && (
         <div className="grid gap-10 lg:grid-cols-[1fr_16rem]">
           <section>
@@ -104,6 +109,7 @@ export default async function CourseWorkspace({ params, searchParams }: { params
           <dl className="grid grid-cols-2 gap-4 self-start lg:grid-cols-1">
             <Stat label="Files" value={materials.length} />
             <Stat label="Ready for quizzes" value={ready.length} />
+            <Stat label="Students enrolled" value={enrolled} />
             <Stat label="Words extracted" value={words.toLocaleString()} />
             <div className="col-span-2 text-xs text-ink-soft lg:col-span-1">Created {dateFmt.format(course.createdAt)}</div>
           </dl>

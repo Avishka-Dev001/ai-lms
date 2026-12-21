@@ -13,7 +13,7 @@ const withTimeout = <T,>(p: Promise<T>, ms: number) =>
 function classify(error: unknown): GenerationError {
   if (error instanceof GenerationError) return error;
   const status = error instanceof ApiError ? error.status : 0;
-  console.error("Gemini call failed:", error instanceof Error ? error.name : "unknown", status || "");
+  console.error("Gemini call failed:", error instanceof Error ? error.name : "unknown", status || "", status === 400 && error instanceof Error ? error.message.slice(0, 240) : "");
   if (status === 429) return new GenerationError("quota");
   if (status === 408 || status === 504) return new GenerationError("timeout");
   return new GenerationError("unavailable");

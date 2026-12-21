@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { after } from "next/server";
-import { findOwnedQuiz } from "@/lib/access";
+import { findOwnedQuiz, isQuizEditable } from "@/lib/access";
 import { executeRun, startRun } from "@/lib/ai/run";
 import { authorize } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -15,6 +15,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/quizzes/[qu
   if (!who.ok) return NextResponse.json({ error: who.message }, { status: who.status });
   const quiz = await findOwnedQuiz(who.user, (await ctx.params).quizId);
   if (!quiz) return NextResponse.json({ error: "That quiz no longer exists." }, { status: 404 });
+  if (!(await isQuizEditable(quiz.id))) return NextResponse.json({ error: "This quiz is published or has student attempts, so its questions are locked." }, { status: 409 });
 
   const body = generateSchema.safeParse(await request.json().catch(() => null));
   if (!body.success) return NextResponse.json({ error: "Choose a question count and difficulty from the options offered." }, { status: 400 });
